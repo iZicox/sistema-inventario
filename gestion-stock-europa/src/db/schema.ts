@@ -29,3 +29,15 @@ export const users = sqliteTable("users", {
 	isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
 	createdAt: integer("created_at").notNull().default(now),
 });
+
+export const refreshTokens = sqliteTable("refresh_tokens", {
+	// La cookie lleva "id.secreto": el id localiza la fila
+	id: text("id").primaryKey().notNull(),
+	// Hash del secreto: el valor original solo está en la cookie
+	tokenHash: text("token_hash").notNull(),
+	userId: integer("user_id")
+		.notNull()
+		.references(() => users.id, { onDelete: "cascade" }),
+	expiresAt: integer("expires_at").notNull(),
+	createdAt: integer("created_at").notNull().default(now),
+});

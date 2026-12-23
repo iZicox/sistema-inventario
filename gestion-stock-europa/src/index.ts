@@ -1,12 +1,43 @@
 import { env } from "cloudflare:workers"
-import { Hono } from "hono"
-import { createFactory, Factory } from "hono/factory"
-import type { Bindings } from "hono/types"
 import XLSX from "xlsx"
+import { AuthController } from "./controllers/auth.controller.ts"
+import { createDb } from "./db/client.ts"
+import { factory } from "./factory.ts"
+import { passwordHasher } from "./hashers/password-hasher.ts"
+import { refreshTokenHasher } from "./hashers/refresh-token-hasher.ts"
+import { AuthMiddleware } from "./middlewares/auth.middleware.ts"
+import { ErrorMiddleware } from "./middlewares/error.middleware.ts"
+import { RefreshTokenRepository } from "./repositories/refresh-token.repository.ts"
+import { UserRepository } from "./repositories/user.repository.ts"
+import { AuthRoutes } from "./routes/auth.routes.ts"
+import { AuthService } from "./services/auth.service.ts"
+import { TokenService } from "./services/token.service.ts"
 
-const app = new Hono<{ Bindings: Env }>()
+// Inyección de dependencias: repositorios -> servicios -> controladores -> rutas
+const db = createDb(env.DB)
+const userRepository = new UserRepository(db)
+const refreshTokenRepository = new RefreshTokenRepository(db)
 
-const factory = createFactory()
+const tokenService = new TokenService(env.JWT_SECRET)
+const authService = new AuthService(
+  userRepository,
+  refreshTokenRepository,
+  passwordHasher,
+  refreshTokenHasher,
+  tokenService,
+)
+
+const errorMiddleware = new ErrorMiddleware()
+const authMiddleware = new AuthMiddleware(tokenService)
+const authController = new AuthController(authService)
+const authRoutes = new AuthRoutes(authController, authMiddleware)
+
+const api = factory.createApp()
+api.route("/auth", authRoutes.router)
+
+const app = factory.createApp()
+app.onError(errorMiddleware.handleError)
+app.notFound(errorMiddleware.handleNotFound)
 
 const middleware = factory.defineMiddleware(async (c, next) => {
   console.log("metodo: ", c.req.method)
@@ -18,28 +49,30 @@ const middleware = factory.defineMiddleware(async (c, next) => {
 
 app.use(middleware)
 
+app.route("/api", api)
+
 app.post("/excell", async (c) => {
   // leer from data
-  const { archivo } = await c.req.parseBody()
+  const { file } = await c.req.parseBody()
   // revisar que exista
-  if (!archivo || typeof archivo === "string") {
+  if (!file || typeof file === "string") {
     return c.json({ error: "Falta el archivo" }, 400)
   }
   // file -> buffer
-  const contenido = await archivo.arrayBuffer()
+  const content = await file.arrayBuffer()
   // leer libro
-  const libro = XLSX.read(contenido)
+  const workbook = XLSX.read(content)
   // obtener hoja
-  const nombreHoja = libro.SheetNames[0]
-  const hoja = libro.Sheets[nombreHoja]
+  const sheetName = workbook.SheetNames[0]
+  const sheet = workbook.Sheets[sheetName]
   // convertir a json
-  const dataJson = XLSX.utils.sheet_to_json(hoja)
-  return c.json(dataJson)
+  const rows = XLSX.utils.sheet_to_json(sheet)
+  return c.json(rows)
 })
 
 app.get("/", async (c) => {
   console.log("--- Durante la peticion ---")
-  return c.json({ jwt: c.env.JWT_SECRET, mensaje: c.env.WORLD })
+  return c.json({ message: c.env.WORLD })
 })
 
 export default app
