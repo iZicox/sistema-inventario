@@ -1,12 +1,31 @@
-import { sql } from "drizzle-orm";
 import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { now } from "./dates.ts";
 
-export const productos = sqliteTable("productos", {
+export const products = sqliteTable("products", {
+	// Excel: "Article Name"
+	name: text("name").primaryKey().notNull(),
+	// Excel: "Model"
+	model: text("model").notNull(),
+	// Excel: "Available Quantity (PCS)"
+	quantity: integer("quantity").notNull().default(0),
+	// Id del producto en el software contable. Null hasta que se asigne
+	internalSku: text("internal_sku").unique(),
+	// Última vez que el producto vino en un Excel
+	updatedAt: integer("updated_at").notNull().default(now),
+});
+
+export const users = sqliteTable("users", {
+	// Va en el campo "sub" del JWT
 	id: integer("id").primaryKey({ autoIncrement: true }),
-	sku: text("sku").notNull().unique(),
-	nombre: text("nombre").notNull(),
-	stock: integer("stock").notNull().default(0),
-	creadoEn: text("creado_en")
+	// Guardar siempre en minúsculas
+	email: text("email").notNull().unique(),
+	name: text("name").notNull(),
+	// Nunca la contraseña en claro
+	passwordHash: text("password_hash").notNull(),
+	role: text("role", { enum: ["admin", "manufacturer", "viewer"] })
 		.notNull()
-		.default(sql`CURRENT_TIMESTAMP`),
+		.default("viewer"),
+	// Permite bloquear el acceso sin borrar el usuario
+	isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+	createdAt: integer("created_at").notNull().default(now),
 });
