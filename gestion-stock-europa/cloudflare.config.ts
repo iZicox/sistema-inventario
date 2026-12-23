@@ -16,7 +16,7 @@ export default defineConfig({
       WORLD: bindings.text("World"),
       DB: bindings.d1({
         name: "stock-europa-db",
-        id: "0",
+        id: "00000000-0000-4000-8000-000000000001",
       }),
     },
   },
